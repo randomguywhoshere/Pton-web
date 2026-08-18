@@ -1,0 +1,1964 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PTON v1.9 — Web IDE</title>
+<style>
+  :root {
+    --bg: #0d0d0d;
+    --panel: #1a1a1a;
+    --panel2: #111111;
+    --border: #2a2a2a;
+    --text: #e0e0e0;
+    --muted: #888;
+    --accent: #00c853;
+    --accent-dim: #00a844;
+    --danger: #ff5252;
+    --warn: #ffab40;
+    --editor-bg: #0a0a0a;
+    --gutter: #1e1e1e;
+    --line-num: #555;
+    --selection: #264f78;
+    --prompt: #00c853;
+    --suggest-bg: #1e1e1e;
+    --suggest-hover: #2a2a2a;
+    --suggest-border: #333;
+  }
+
+  /* Light theme overrides */
+  html.light {
+    --bg: #f5f5f5;
+    --panel: #ffffff;
+    --panel2: #f0f0f0;
+    --border: #ddd;
+    --text: #1a1a1a;
+    --muted: #666;
+    --editor-bg: #ffffff;
+    --gutter: #f0f0f0;
+    --line-num: #999;
+    --selection: #b3d4fc;
+    --suggest-bg: #ffffff;
+    --suggest-hover: #eef2ff;
+    --suggest-border: #ccc;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    overflow: hidden;
+  }
+
+  /* ===== Top bar ===== */
+  .topbar {
+    height: 48px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    padding: 0 12px;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
+  .logo {
+    font-weight: 700;
+    font-size: 15px;
+    letter-spacing: 0.5px;
+    color: var(--accent);
+    margin-right: 8px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .logo span { color: var(--muted); font-weight: 400; font-size: 12px; }
+
+  .btn {
+    background: var(--panel2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 6px 14px;
+    border-radius: 6px;
+    font-size: 13px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: background 0.15s, border-color 0.15s;
+  }
+  .btn:hover { filter: brightness(1.12); }
+  .btn:active { transform: scale(0.98); }
+  .btn.primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #000;
+    font-weight: 600;
+  }
+  .btn.primary:hover { filter: brightness(0.95); }
+  .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+  .icon-btn {
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 8px;
+    background: transparent;
+    border: 1px solid transparent;
+    color: var(--muted);
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .icon-btn:hover {
+    background: var(--panel2);
+    border-color: var(--border);
+    color: var(--text);
+  }
+  .icon-btn svg { width: 18px; height: 18px; }
+
+  .spacer { flex: 1; }
+
+  /* ===== Main layout ===== */
+  .main {
+    display: flex;
+    height: calc(100% - 48px);
+  }
+  .main.horizontal {
+    flex-direction: column;
+  }
+
+  /* ===== Editor panel ===== */
+  .editor-panel {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    border-right: 1px solid var(--border);
+  }
+  .main.horizontal .editor-panel {
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+    flex: 1 1 55%;
+  }
+
+  .tabs {
+    height: 36px;
+    background: var(--panel2);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    padding: 0 8px;
+    gap: 4px;
+  }
+  .tab {
+    padding: 6px 14px;
+    font-size: 13px;
+    color: var(--muted);
+    border-radius: 6px 6px 0 0;
+    cursor: default;
+    background: transparent;
+    border: 1px solid transparent;
+  }
+  .tab.active {
+    background: var(--editor-bg);
+    color: var(--text);
+    border-color: var(--border);
+    border-bottom-color: var(--editor-bg);
+  }
+
+  .editor-wrap {
+    flex: 1;
+    display: flex;
+    position: relative;
+    overflow: hidden;
+    background: var(--editor-bg);
+  }
+
+  .gutter {
+    width: 48px;
+    background: var(--gutter);
+    color: var(--line-num);
+    font-family: 'Cascadia Code', 'Fira Code', 'Consolas', 'Monaco', monospace;
+    font-size: 13px;
+    line-height: 1.55;
+    text-align: right;
+    padding: 12px 8px 12px 0;
+    user-select: none;
+    overflow: hidden;
+    flex-shrink: 0;
+  }
+
+  #code {
+    flex: 1;
+    background: transparent;
+    border: none;
+    outline: none;
+    color: var(--text);
+    font-family: 'Cascadia Code', 'Fira Code', 'Consolas', 'Monaco', monospace;
+    font-size: 13px;
+    line-height: 1.55;
+    padding: 12px 14px;
+    resize: none;
+    white-space: pre;
+    overflow: auto;
+    tab-size: 2;
+    caret-color: var(--accent);
+  }
+  #code::selection { background: var(--selection); }
+
+  /* ===== Suggestion box (autocomplete) ===== */
+  #suggest {
+    display: none;
+    position: absolute;
+    z-index: 30;
+    min-width: 240px;
+    max-width: 360px;
+    max-height: 280px;
+    overflow-y: auto;
+    background: var(--suggest-bg);
+    border: 1px solid var(--suggest-border);
+    border-radius: 8px;
+    box-shadow: 0 8px 28px rgba(0,0,0,0.35);
+    font-family: 'Cascadia Code', 'Fira Code', 'Consolas', monospace;
+    font-size: 13px;
+  }
+  #suggest.show { display: block; }
+  .sug-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 7px 12px;
+    cursor: pointer;
+    color: var(--text);
+  }
+  .sug-item:hover, .sug-item.active {
+    background: var(--suggest-hover);
+  }
+  .sug-item .name { flex: 1; }
+  .sug-item .kind {
+    font-size: 11px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.3px;
+  }
+  .sug-item .kind.keyword { color: #c792ea; }
+  .sug-item .kind.command { color: #82aaff; }
+  .sug-item .kind.snippet { color: #c3e88d; }
+  html.light .sug-item .kind.keyword { color: #7c4dff; }
+  html.light .sug-item .kind.command { color: #2962ff; }
+  html.light .sug-item .kind.snippet { color: #2e7d32; }
+
+  /* ===== Terminal / Problems panel ===== */
+  .term-panel {
+    width: 42%;
+    min-width: 300px;
+    max-width: 560px;
+    display: flex;
+    flex-direction: column;
+    background: var(--panel2);
+    min-height: 0;
+  }
+  .main.horizontal .term-panel {
+    width: 100%;
+    max-width: none;
+    min-width: 0;
+    flex: 0 0 38%;
+    border-top: none;
+  }
+
+  .term-header {
+    height: 36px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: stretch;
+    padding: 0 4px;
+    gap: 0;
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    color: var(--muted);
+    flex-shrink: 0;
+  }
+  .term-tab {
+    padding: 0 14px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    border-bottom: 2px solid transparent;
+    color: var(--muted);
+    background: transparent;
+    border-top: none;
+    border-left: none;
+    border-right: none;
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+  .term-tab:hover { color: var(--text); }
+  .term-tab.active {
+    color: var(--text);
+    border-bottom-color: var(--accent);
+  }
+  .badge {
+    background: var(--danger);
+    color: #fff;
+    font-size: 10px;
+    font-weight: 700;
+    padding: 1px 6px;
+    border-radius: 10px;
+    min-width: 18px;
+    text-align: center;
+  }
+  .badge.hidden { display: none; }
+
+  .term-body {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .term-body.hidden { display: none; }
+
+  #terminal, #problems {
+    flex: 1;
+    overflow-y: auto;
+    padding: 12px 14px;
+    font-family: 'Cascadia Code', 'Fira Code', 'Consolas', 'Monaco', monospace;
+    font-size: 13px;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+
+  .t-line { margin: 0; }
+  .t-out { color: var(--text); }
+  .t-err { color: var(--danger); }
+  .t-warn { color: var(--warn); }
+  .t-info { color: var(--muted); }
+  .t-sys { color: #4fc3f7; }
+  html.light .t-sys { color: #0277bd; }
+
+  .prob-item {
+    display: flex;
+    gap: 10px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--border);
+    align-items: flex-start;
+  }
+  .prob-item:last-child { border-bottom: none; }
+  .prob-icon { flex-shrink: 0; margin-top: 2px; }
+  .prob-icon.err { color: var(--danger); }
+  .prob-icon.warn { color: var(--warn); }
+  .prob-text { flex: 1; }
+  .prob-msg { color: var(--text); }
+  .prob-loc { color: var(--muted); font-size: 12px; margin-top: 2px; }
+
+  .empty-state {
+    color: var(--muted);
+    font-size: 13px;
+    padding: 24px 8px;
+    text-align: center;
+  }
+
+  .term-input-row {
+    display: flex;
+    align-items: center;
+    padding: 8px 12px;
+    border-top: 1px solid var(--border);
+    background: var(--panel);
+    gap: 8px;
+    flex-shrink: 0;
+  }
+  .term-input-row label {
+    color: var(--prompt);
+    font-family: monospace;
+    font-size: 13px;
+    white-space: nowrap;
+  }
+  #termInput {
+    flex: 1;
+    background: var(--editor-bg);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-family: 'Cascadia Code', 'Fira Code', 'Consolas', monospace;
+    font-size: 13px;
+    padding: 6px 10px;
+    border-radius: 4px;
+    outline: none;
+  }
+  #termInput:focus { border-color: var(--accent); }
+  #termInput:disabled { opacity: 0.4; }
+
+  /* ===== Settings panel ===== */
+  .settings-panel {
+    display: none;
+    position: fixed;
+    top: 52px;
+    right: 12px;
+    width: 320px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    box-shadow: 0 12px 40px rgba(0,0,0,0.45);
+    z-index: 80;
+    padding: 16px;
+  }
+  .settings-panel.open { display: block; }
+  .settings-panel h3 {
+    font-size: 14px;
+    margin-bottom: 14px;
+    color: var(--text);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .settings-panel h3 button {
+    background: none;
+    border: none;
+    color: var(--muted);
+    cursor: pointer;
+    font-size: 18px;
+    line-height: 1;
+  }
+  .setting-row {
+    margin-bottom: 16px;
+  }
+  .setting-row label {
+    display: block;
+    font-size: 12px;
+    color: var(--muted);
+    margin-bottom: 6px;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+  }
+  .toggle-group {
+    display: flex;
+    gap: 6px;
+  }
+  .toggle-group button {
+    flex: 1;
+    padding: 8px 10px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--panel2);
+    color: var(--text);
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .toggle-group button.active {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #000;
+    font-weight: 600;
+  }
+
+  .color-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .color-row input[type="color"] {
+    width: 42px;
+    height: 36px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 2px;
+    background: var(--panel2);
+    cursor: pointer;
+  }
+  .rgb-sliders {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .rgb-sliders label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11px;
+    color: var(--muted);
+    text-transform: none;
+    letter-spacing: 0;
+    margin: 0;
+  }
+  .rgb-sliders input[type="range"] {
+    flex: 1;
+    accent-color: var(--accent);
+  }
+  .rgb-sliders span {
+    width: 28px;
+    text-align: right;
+    font-family: monospace;
+    font-size: 11px;
+    color: var(--text);
+  }
+
+  /* ===== Ask modal ===== */
+  .overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.65);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 100;
+  }
+  .overlay.show { display: flex; }
+  .modal {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 20px 24px;
+    min-width: 320px;
+    max-width: 90vw;
+    box-shadow: 0 12px 40px rgba(0,0,0,0.5);
+  }
+  .modal h3 { font-size: 14px; color: var(--muted); margin-bottom: 10px; font-weight: 500; }
+  .modal p { margin-bottom: 12px; font-size: 15px; }
+  .modal input {
+    width: 100%;
+    background: var(--editor-bg);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 8px 12px;
+    border-radius: 6px;
+    font-size: 14px;
+    outline: none;
+    margin-bottom: 14px;
+  }
+  .modal input:focus { border-color: var(--accent); }
+  .modal .actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+  .key-wait {
+    position: fixed;
+    bottom: 24px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: var(--panel);
+    border: 1px solid var(--accent);
+    color: var(--accent);
+    padding: 10px 20px;
+    border-radius: 8px;
+    font-size: 14px;
+    display: none;
+    z-index: 50;
+    box-shadow: 0 4px 20px rgba(0,200,83,0.25);
+  }
+  .key-wait.show { display: block; }
+
+  .dropdown { position: relative; }
+  .dropdown-menu {
+    display: none;
+    position: absolute;
+    top: 100%;
+    left: 0;
+    margin-top: 4px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    min-width: 220px;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+    z-index: 20;
+    overflow: hidden;
+  }
+  .dropdown.open .dropdown-menu { display: block; }
+  .dropdown-menu button {
+    display: block;
+    width: 100%;
+    text-align: left;
+    background: none;
+    border: none;
+    color: var(--text);
+    padding: 10px 14px;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  .dropdown-menu button:hover { background: var(--panel2); }
+
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: #444; border-radius: 4px; }
+  html.light ::-webkit-scrollbar-thumb { background: #bbb; }
+
+  @media (max-width: 800px) {
+    .main:not(.horizontal) { flex-direction: column; }
+    .term-panel { width: 100% !important; max-width: none; height: 40%; min-width: 0; }
+    .editor-panel { border-right: none; }
+  }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="logo">PTON <span>v1.9</span></div>
+  <button class="btn primary" id="btnRun" title="Run (Ctrl+Enter)">▶ Run</button>
+  <button class="btn" id="btnStop" disabled title="Stop">■ Stop</button>
+  <button class="btn" id="btnClearTerm" title="Clear terminal">Clear Term</button>
+  <div class="dropdown" id="examplesDrop">
+    <button class="btn" id="btnExamples">Examples ▾</button>
+    <div class="dropdown-menu" id="examplesMenu">
+      <button data-ex="hello">Hello + variables</button>
+      <button data-ex="if">If / elsif / else</button>
+      <button data-ex="loop">Loop + while</button>
+      <button data-ex="list">List + random</button>
+      <button data-ex="game">Simple game board</button>
+      <button data-ex="tetris">Mini piece demo</button>
+    </div>
+  </div>
+  <button class="btn" id="btnHelp">help()</button>
+  <div class="spacer"></div>
+  <button class="icon-btn" id="btnSettings" title="Settings">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <circle cx="12" cy="12" r="3"/>
+      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+    </svg>
+  </button>
+</div>
+
+<div class="main" id="mainLayout">
+  <div class="editor-panel">
+    <div class="tabs">
+      <div class="tab active">main.pton</div>
+    </div>
+    <div class="editor-wrap" id="editorWrap">
+      <div class="gutter" id="gutter">1</div>
+      <textarea id="code" spellcheck="false" placeholder="Type PTON code here…&#10;Suggestions appear as you type.&#10;&#10;Example:&#10;say('Hello PTON!')&#10;var name = 'World'&#10;say('Hi', [name])"></textarea>
+      <div id="suggest"></div>
+    </div>
+  </div>
+
+  <div class="term-panel" id="termPanel">
+    <div class="term-header">
+      <button class="term-tab active" data-panel="terminal">Terminal</button>
+      <button class="term-tab" data-panel="problems">
+        Problems
+        <span class="badge hidden" id="probBadge">0</span>
+      </button>
+    </div>
+
+    <div class="term-body" id="terminalBody">
+      <div id="terminal"></div>
+      <div class="term-input-row">
+        <label id="inputLabel">&gt;&gt;&gt;</label>
+        <input id="termInput" type="text" placeholder="Interactive input (when asked)" disabled autocomplete="off">
+      </div>
+    </div>
+
+    <div class="term-body hidden" id="problemsBody">
+      <div id="problems">
+        <div class="empty-state" id="probEmpty">No problems detected</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Settings -->
+<div class="settings-panel" id="settingsPanel">
+  <h3>
+    Settings
+    <button id="closeSettings" title="Close">×</button>
+  </h3>
+
+  <div class="setting-row">
+    <label>Theme</label>
+    <div class="toggle-group">
+      <button id="themeDark" class="active">Dark</button>
+      <button id="themeLight">Light</button>
+    </div>
+  </div>
+
+  <div class="setting-row">
+    <label>Terminal layout</label>
+    <div class="toggle-group">
+      <button id="layoutVert" class="active">Vertical</button>
+      <button id="layoutHoriz">Horizontal</button>
+    </div>
+  </div>
+
+  <div class="setting-row">
+    <label>Accent color</label>
+    <div class="color-row">
+      <input type="color" id="accentPicker" value="#00c853" title="Color wheel">
+      <div class="rgb-sliders">
+        <label>R <input type="range" id="rSlider" min="0" max="255" value="0"> <span id="rVal">0</span></label>
+        <label>G <input type="range" id="gSlider" min="0" max="255" value="200"> <span id="gVal">200</span></label>
+        <label>B <input type="range" id="bSlider" min="0" max="255" value="83"> <span id="bVal">83</span></label>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="askOverlay">
+  <div class="modal">
+    <h3>ask()</h3>
+    <p id="askPrompt">Enter value:</p>
+    <input id="askInput" type="text" autofocus>
+    <div class="actions">
+      <button class="btn primary" id="askOk">OK</button>
+    </div>
+  </div>
+</div>
+
+<div class="key-wait" id="keyWait">Waiting for key…</div>
+
+<script>
+/* ================================================================
+   PTON v1.9 — JavaScript Interpreter + IDE UI
+   ================================================================ */
+
+class Value {
+  constructor(type = 'String', s = '', n = 0, b = false) {
+    this.type = type; this.s = s; this.n = n; this.b = b;
+  }
+  static fromString(str) { return new Value('String', String(str)); }
+  static fromNumber(num) { return new Value('Number', '', Number(num)); }
+  static fromBool(bo) { return new Value('Bool', '', 0, !!bo); }
+  isTruthy() {
+    if (this.type === 'String') return this.s.length > 0;
+    if (this.type === 'Number') return this.n !== 0;
+    return this.b;
+  }
+  display() {
+    if (this.type === 'String') return this.s;
+    if (this.type === 'Bool') return this.b ? 'True' : 'False';
+    if (Number.isInteger(this.n) && Math.abs(this.n) < 1e15) return String(Math.trunc(this.n));
+    return String(this.n);
+  }
+}
+
+function trim(s) { return (s || '').replace(/^\s+|\s+$/g, ''); }
+function startsWith(s, p) { return s.slice(0, p.length) === p; }
+function endsWith(s, suf) { return s.slice(-suf.length) === suf; }
+function startsWithCommentMarker(line) {
+  return ['--', '//', '<>', '#'].some(m => startsWith(line, m));
+}
+function isIfLine(line) { return startsWith(line, 'if') && line.includes('then'); }
+function isWhileLine(line) { return line === 'while' || startsWith(line, 'while '); }
+function isGameCreateLine(line) { return line === 'game.create'; }
+function isListLine(line) { return line === 'list' || startsWith(line, 'list '); }
+function parseListNumber(line) {
+  if (line === 'list') return 1;
+  const rest = trim(line.slice(4));
+  if (!rest) return 1;
+  const n = parseInt(rest, 10);
+  return isNaN(n) ? 1 : n;
+}
+function isBareIdentifier(line) {
+  if (!line || !/^[a-zA-Z_]/.test(line)) return false;
+  return /^[a-zA-Z0-9_]+$/.test(line);
+}
+function isBlockOpener(line) {
+  return isIfLine(line) || isWhileLine(line) || isGameCreateLine(line) || isListLine(line);
+}
+function isTerminatorLine(line) {
+  return line === 'break' || line === 'end' || line === 'loop';
+}
+function utf8Length(s) { return [...s].length; }
+function stripQuotes(inStr) {
+  let s = trim(inStr);
+  const stripOne = (t, q) => {
+    while (t.length && t[0] === q) t = t.slice(1);
+    while (t.length && t[t.length - 1] === q) t = t.slice(0, -1);
+    return t;
+  };
+  return stripOne(stripOne(s, "'"), '"');
+}
+
+const TokenKind = { Number: 'Number', String: 'String', Ident: 'Ident', Op: 'Op', End: 'End' };
+
+class Lexer {
+  constructor(src) { this.s = src; this.pos = 0; }
+  tokenize() {
+    const tokens = [];
+    while (true) {
+      this.skipSpaces();
+      if (this.pos >= this.s.length) { tokens.push({ kind: TokenKind.End, text: '' }); break; }
+      const c = this.s[this.pos];
+      if (c === "'" || c === '"') tokens.push(this.readString(c));
+      else if (/\d/.test(c) || (c === '.' && this.pos + 1 < this.s.length && /\d/.test(this.s[this.pos + 1])))
+        tokens.push(this.readNumber());
+      else if (/[a-zA-Z_]/.test(c)) tokens.push(this.readIdent());
+      else tokens.push(this.readOperator());
+    }
+    return tokens;
+  }
+  skipSpaces() { while (this.pos < this.s.length && /\s/.test(this.s[this.pos])) this.pos++; }
+  readString(quote) {
+    this.pos++;
+    let out = '';
+    while (this.pos < this.s.length && this.s[this.pos] !== quote) out += this.s[this.pos++];
+    if (this.pos < this.s.length) this.pos++;
+    return { kind: TokenKind.String, text: out };
+  }
+  readNumber() {
+    const start = this.pos;
+    while (this.pos < this.s.length && /[\d.]/.test(this.s[this.pos])) this.pos++;
+    const text = this.s.slice(start, this.pos);
+    return { kind: TokenKind.Number, text, num: parseFloat(text) };
+  }
+  readIdent() {
+    const start = this.pos;
+    while (this.pos < this.s.length && /[a-zA-Z0-9_]/.test(this.s[this.pos])) this.pos++;
+    return { kind: TokenKind.Ident, text: this.s.slice(start, this.pos) };
+  }
+  readOperator() {
+    if (this.pos + 1 < this.s.length) {
+      const two = this.s.slice(this.pos, this.pos + 2);
+      if (['==', '!=', '<=', '>='].includes(two)) {
+        this.pos += 2;
+        return { kind: TokenKind.Op, text: two };
+      }
+    }
+    return { kind: TokenKind.Op, text: this.s[this.pos++] };
+  }
+}
+
+class ExprParser {
+  constructor(tokens, variables) {
+    this.tokens = tokens; this.variables = variables; this.idx = 0;
+  }
+  cur() { return this.tokens[this.idx]; }
+  advance() { if (this.tokens[this.idx].kind !== TokenKind.End) this.idx++; }
+  isOp(op) { return this.cur().kind === TokenKind.Op && this.cur().text === op; }
+  isIdent(kw) { return this.cur().kind === TokenKind.Ident && this.cur().text === kw; }
+  isNotEquals() {
+    return this.isIdent('not') && this.idx + 1 < this.tokens.length &&
+      this.tokens[this.idx + 1].kind === TokenKind.Op && this.tokens[this.idx + 1].text === '=';
+  }
+  parseExpression() { return this.parseOr(); }
+  parseOr() {
+    let left = this.parseAnd();
+    while (this.isIdent('or')) {
+      this.advance();
+      left = Value.fromBool(left.isTruthy() || this.parseAnd().isTruthy());
+    }
+    return left;
+  }
+  parseAnd() {
+    let left = this.parseComparison();
+    while (this.isIdent('and')) {
+      this.advance();
+      left = Value.fromBool(left.isTruthy() && this.parseComparison().isTruthy());
+    }
+    return left;
+  }
+  static cmp(a, b) {
+    if (a.type === 'Number' && b.type === 'Number') {
+      if (a.n < b.n) return -1; if (a.n > b.n) return 1; return 0;
+    }
+    const as = a.display(), bs = b.display();
+    if (as < bs) return -1; if (as > bs) return 1; return 0;
+  }
+  parseComparison() {
+    let left = this.parseAdditive();
+    while (this.isOp('==') || this.isOp('!=') || this.isOp('<') || this.isOp('>') ||
+           this.isOp('<=') || this.isOp('>=') || this.isIdent('is') || this.isNotEquals()) {
+      let op;
+      if (this.isIdent('is')) { op = '=='; this.advance(); }
+      else if (this.isNotEquals()) { op = '!='; this.advance(); this.advance(); }
+      else { op = this.cur().text; this.advance(); }
+      const right = this.parseAdditive();
+      const c = ExprParser.cmp(left, right);
+      let result = false;
+      if (op === '==') result = c === 0;
+      else if (op === '!=') result = c !== 0;
+      else if (op === '<') result = c < 0;
+      else if (op === '>') result = c > 0;
+      else if (op === '<=') result = c <= 0;
+      else if (op === '>=') result = c >= 0;
+      left = Value.fromBool(result);
+    }
+    return left;
+  }
+  parseAdditive() {
+    let left = this.parseTerm();
+    while (this.isOp('+') || this.isOp('-')) {
+      const op = this.cur().text; this.advance();
+      const right = this.parseTerm();
+      if (op === '+') {
+        if (left.type === 'Number' && right.type === 'Number')
+          left = Value.fromNumber(left.n + right.n);
+        else left = Value.fromString(left.display() + right.display());
+      } else {
+        const a = left.type === 'Number' ? left.n : 0;
+        const b = right.type === 'Number' ? right.n : 0;
+        left = Value.fromNumber(a - b);
+      }
+    }
+    return left;
+  }
+  parseTerm() {
+    let left = this.parseUnary();
+    while (this.isOp('*') || this.isOp('/')) {
+      const op = this.cur().text; this.advance();
+      const right = this.parseUnary();
+      const a = left.type === 'Number' ? left.n : 0;
+      const b = right.type === 'Number' ? right.n : 0;
+      if (op === '*') left = Value.fromNumber(a * b);
+      else {
+        if (b === 0) throw new Error('division by zero');
+        left = Value.fromNumber(a / b);
+      }
+    }
+    return left;
+  }
+  parseUnary() {
+    if (this.isOp('-')) {
+      this.advance();
+      const v = this.parseUnary();
+      return Value.fromNumber(-(v.type === 'Number' ? v.n : 0));
+    }
+    if (this.isIdent('not') && !this.isNotEquals()) {
+      this.advance();
+      return Value.fromBool(!this.parseUnary().isTruthy());
+    }
+    return this.parsePrimary();
+  }
+  parsePrimary() {
+    if (this.cur().kind === TokenKind.Number) {
+      const v = Value.fromNumber(this.cur().num); this.advance(); return v;
+    }
+    if (this.cur().kind === TokenKind.String) {
+      const v = Value.fromString(this.cur().text); this.advance(); return v;
+    }
+    if (this.isOp('(')) {
+      this.advance();
+      const v = this.parseOr();
+      if (this.isOp(')')) this.advance();
+      return v;
+    }
+    if (this.cur().kind === TokenKind.Ident) {
+      const name = this.cur().text; this.advance();
+      if (name === 'True') return Value.fromBool(true);
+      if (name === 'False') return Value.fromBool(false);
+      if (this.variables.has(name)) return this.variables.get(name);
+      return Value.fromString(name);
+    }
+    throw new Error('unexpected token in expression');
+  }
+}
+
+const MAX_LOOP_ITERATIONS = 500000;
+
+class PTONInterpreter {
+  constructor(ui) {
+    this.ui = ui;
+    this.version = '1.9';
+    this.variables = new Map();
+    this.variables.set('answer', Value.fromString(''));
+    this.sprites = [];
+    this.lists = new Map();
+    this.xVelocity = 0; this.yVelocity = 0;
+    this.board = []; this.boardWidth = 0; this.boardHeight = 0;
+    this.boardEmptySymbol = '.';
+    this.pieceDX = [0,0,0,0]; this.pieceDY = [0,0,0,0];
+    this.running = false; this.aborted = false;
+  }
+
+  reset() {
+    this.variables = new Map();
+    this.variables.set('answer', Value.fromString(''));
+    this.sprites = []; this.lists = new Map();
+    this.xVelocity = 0; this.yVelocity = 0;
+    this.board = []; this.boardWidth = 0; this.boardHeight = 0;
+    this.pieceDX = [0,0,0,0]; this.pieceDY = [0,0,0,0];
+    this.aborted = false;
+  }
+
+  async executeBuffer(lines, gameMode = false, captureList = 0) {
+    this.ui.printSep();
+    let i = 0;
+    while (i < lines.length) {
+      if (this.aborted) break;
+      let line = trim(lines[i]);
+      if (!line || startsWithCommentMarker(line)) { i++; continue; }
+
+      if (isIfLine(line)) {
+        const blockData = this.parseConditionalBlocks(lines, i);
+        if (blockData.terminator === 'LOOP') {
+          let iterCount = 0;
+          while (true) {
+            if (this.aborted) break;
+            let executed = false;
+            for (const blk of blockData.blocks) {
+              if (blk.type === 'if' || blk.type === 'elsif') {
+                if (this.checkCondition(blk.condition)) {
+                  await this.executeBuffer(blk.body, gameMode, captureList);
+                  executed = true; break;
+                }
+              } else {
+                await this.executeBuffer(blk.body, gameMode, captureList);
+                executed = true; break;
+              }
+            }
+            if (!executed) break;
+            if (++iterCount > MAX_LOOP_ITERATIONS) {
+              this.ui.printWarn(`<Warning: 'loop' exceeded ${MAX_LOOP_ITERATIONS} iterations, stopping automatically>`);
+              break;
+            }
+            await this.yield();
+          }
+        } else {
+          for (const blk of blockData.blocks) {
+            if (blk.type === 'if' || blk.type === 'elsif') {
+              if (this.checkCondition(blk.condition)) {
+                await this.executeBuffer(blk.body, gameMode, captureList);
+                break;
+              }
+            } else {
+              await this.executeBuffer(blk.body, gameMode, captureList);
+              break;
+            }
+          }
+        }
+        i = blockData.endIndex; continue;
+      }
+
+      if (isWhileLine(line)) {
+        const rest = line.length > 5 ? line.slice(5) : '';
+        const thenPos = rest.indexOf('then');
+        const cond = trim(thenPos === -1 ? rest : rest.slice(0, thenPos));
+        const blockData = this.collectSimpleBlock(lines, i);
+        let iterCount = 0;
+        while (this.checkCondition(cond)) {
+          if (this.aborted) break;
+          await this.executeBuffer(blockData.body, gameMode, captureList);
+          if (++iterCount > MAX_LOOP_ITERATIONS) {
+            this.ui.printWarn(`<Warning: 'while' exceeded ${MAX_LOOP_ITERATIONS} iterations, stopping automatically>`);
+            break;
+          }
+          await this.yield();
+        }
+        i = blockData.endIndex; continue;
+      }
+
+      if (isGameCreateLine(line)) {
+        const blockData = this.collectSimpleBlock(lines, i);
+        this.ui.printSys('==================== GAME TERMINAL ====================');
+        await this.executeBuffer(blockData.body, true, captureList);
+        this.ui.printSys('================== END GAME TERMINAL ==================');
+        i = blockData.endIndex; continue;
+      }
+
+      if (isListLine(line)) {
+        const listNum = parseListNumber(line);
+        const blockData = this.collectSimpleBlock(lines, i);
+        await this.executeBuffer(blockData.body, gameMode, listNum);
+        i = blockData.endIndex; continue;
+      }
+
+      await this.runLine(line, gameMode, captureList);
+      i++;
+      await this.yield();
+    }
+    this.ui.printSep();
+  }
+
+  collectSimpleBlock(lines, startIndex) {
+    const body = []; let depth = 0; let j = startIndex + 1;
+    while (j < lines.length) {
+      const line = trim(lines[j]);
+      if (depth === 0 && isTerminatorLine(line)) { j++; break; }
+      else if (isBlockOpener(line)) { depth++; body.push(lines[j]); }
+      else if (depth > 0 && isTerminatorLine(line)) { depth--; body.push(lines[j]); }
+      else body.push(lines[j]);
+      j++;
+    }
+    return { body, endIndex: j };
+  }
+
+  parseConditionalBlocks(lines, startIndex) {
+    const blocks = [];
+    const currentLine = trim(lines[startIndex]);
+    let currentType = 'if';
+    let rest = currentLine.slice(2);
+    let thenPos = rest.indexOf('then');
+    let currentCond = trim(thenPos === -1 ? rest : rest.slice(0, thenPos));
+    let currentBody = [];
+    let depth = 0; let term = 'BREAK'; let j = startIndex + 1;
+    while (j < lines.length) {
+      const line = trim(lines[j]);
+      if (depth === 0 && startsWith(line, 'elsif') && line.includes('then')) {
+        blocks.push({ type: currentType, condition: currentCond, body: currentBody });
+        currentType = 'elsif';
+        rest = line.slice(5); thenPos = rest.indexOf('then');
+        currentCond = trim(thenPos === -1 ? rest : rest.slice(0, thenPos));
+        currentBody = [];
+      } else if (depth === 0 && startsWith(line, 'else')) {
+        blocks.push({ type: currentType, condition: currentCond, body: currentBody });
+        currentType = 'else'; currentCond = ''; currentBody = [];
+      } else if (depth === 0 && isTerminatorLine(line)) {
+        blocks.push({ type: currentType, condition: currentCond, body: currentBody });
+        term = line === 'loop' ? 'LOOP' : 'BREAK'; j++; break;
+      } else if (isBlockOpener(line)) { depth++; currentBody.push(lines[j]); }
+      else if (depth > 0 && isTerminatorLine(line)) { depth--; currentBody.push(lines[j]); }
+      else currentBody.push(lines[j]);
+      j++;
+    }
+    return { blocks, endIndex: j, terminator: term };
+  }
+
+  async runLine(rawLine, gameMode, captureList) {
+    if (this.aborted) return;
+    let line = trim(rawLine);
+    if (!line || startsWithCommentMarker(line) || isTerminatorLine(line) ||
+        line === 'else' || startsWith(line, 'elsif') || isWhileLine(line) ||
+        isGameCreateLine(line) || isListLine(line)) return;
+
+    if (line === 'help()') this.showHelp(gameMode);
+    else if (line === 'exterm' || line === 'exit()')
+      this.ui.printInfo('<exterm / exit() — use Stop button in web version>');
+    else if (startsWith(line, 'ask(') && endsWith(line, ')')) {
+      const promptText = stripQuotes(line.slice(4, -1));
+      const answer = await this.ui.ask(promptText);
+      this.variables.set('answer', Value.fromString(answer));
+    } else if (startsWith(line, 'say(') && endsWith(line, ')')) {
+      this.ui.print(this.parseSayContent(trim(line.slice(4, -1))));
+    } else if (startsWith(line, 'var')) {
+      const rest = line.slice(3);
+      const eq = rest.indexOf('=');
+      if (eq !== -1) {
+        const name = trim(rest.slice(0, eq));
+        const assigned = this.evaluateExpression(trim(rest.slice(eq + 1)));
+        this.variables.set(name, assigned);
+        if (captureList !== 0) {
+          if (!this.lists.has(captureList)) this.lists.set(captureList, []);
+          this.lists.get(captureList).push(assigned);
+        }
+      }
+    } else if (line === '{run}') this.printBigPton();
+    else if (line === 'clear' || line === 'cls') this.ui.clearTerm();
+    else if (gameMode && startsWith(line, 'char.make(') && endsWith(line, ')')) {
+      const content = stripQuotes(line.slice(10, -1));
+      const len = utf8Length(content);
+      if (len === 0) this.ui.printErr('<Error: char.make needs at least 1 character>');
+      else if (len > 3) this.ui.printErr('<Error: char.make cannot be more than 3 characters>');
+      else { this.sprites.push(content); this.ui.printInfo(`<Sprite created: ${content}>`); }
+    } else if (gameMode && startsWith(line, 'paste.grid(') && endsWith(line, ')')) {
+      let content = stripQuotes(line.slice(11, -1)) || '.';
+      this.printGrid(content);
+    } else if (gameMode && startsWith(line, 'set.x.')) {
+      try { this.variables.set('x', Value.fromNumber(this.evalNum(line.slice(6)))); }
+      catch { this.ui.printErr('<Error: set.x needs a number>'); }
+    } else if (gameMode && startsWith(line, 'set.y.')) {
+      try { this.variables.set('y', Value.fromNumber(this.evalNum(line.slice(6)))); }
+      catch { this.ui.printErr('<Error: set.y needs a number>'); }
+    } else if (gameMode && startsWith(line, 'change.x.')) {
+      try {
+        const delta = this.evalNum(line.slice(9));
+        const cur = (this.variables.has('x') && this.variables.get('x').type === 'Number') ? this.variables.get('x').n : 0;
+        this.variables.set('x', Value.fromNumber(cur + delta));
+      } catch { this.ui.printErr('<Error: change.x needs a number>'); }
+    } else if (gameMode && startsWith(line, 'change.y.')) {
+      try {
+        const delta = this.evalNum(line.slice(9));
+        const cur = (this.variables.has('y') && this.variables.get('y').type === 'Number') ? this.variables.get('y').n : 0;
+        this.variables.set('y', Value.fromNumber(cur + delta));
+      } catch { this.ui.printErr('<Error: change.y needs a number>'); }
+    } else if (gameMode && line === 'stop.motion') { this.xVelocity = 0; this.yVelocity = 0; }
+    else if (gameMode && startsWith(line, 'input-2.')) {
+      const keySpec = line.slice('input-2.'.length);
+      let target = null;
+      if (keySpec === 'space') target = ' ';
+      else if (keySpec.length === 1) target = keySpec[0];
+      if (target === null) this.ui.printErr('<Error: input-2 needs a single key>');
+      else {
+        this.ui.printInfo(`<Waiting for '${keySpec}'...>`);
+        await this.ui.waitForKey(keySpec, target);
+        this.variables.set('answer', Value.fromString(keySpec));
+      }
+    } else if (gameMode && startsWith(line, 'input-1.'))
+      this.ui.printWarn('<input-1 needs graphics window — use input-2 or input-3>');
+    else if (gameMode && line === 'input-3') {
+      const k = this.ui.pollKey();
+      this.variables.set('answer', k ? Value.fromString(k) : Value.fromString(''));
+    } else if (gameMode && startsWith(line, 'wait.')) {
+      try {
+        let ms = Math.round(this.evalNum(line.slice(5)));
+        if (ms < 0) ms = 0; if (ms > 10000) ms = 10000;
+        await this.ui.sleep(ms);
+      } catch { this.ui.printErr('<Error: wait needs milliseconds>'); }
+    } else if (gameMode && startsWith(line, 'board.init.')) {
+      const rest = line.slice('board.init.'.length);
+      const dot = rest.indexOf('.');
+      if (dot === -1) this.ui.printErr('<Error: board.init needs width.height>');
+      else {
+        try {
+          const w = Math.round(this.evalNum(rest.slice(0, dot)));
+          const h = Math.round(this.evalNum(rest.slice(dot + 1)));
+          if (w <= 0 || h <= 0) throw new Error('bad');
+          this.boardWidth = w; this.boardHeight = h;
+          this.board = Array.from({ length: h }, () => Array(w).fill(this.boardEmptySymbol));
+          this.variables.set('board_width', Value.fromNumber(w));
+          this.variables.set('board_height', Value.fromNumber(h));
+        } catch { this.ui.printErr('<Error: board.init needs two positive numbers>'); }
+      }
+    } else if (gameMode && startsWith(line, 'board.set.')) {
+      const rest = line.slice('board.set.'.length);
+      const dot1 = rest.indexOf('.');
+      const dot2 = dot1 === -1 ? -1 : rest.indexOf('.', dot1 + 1);
+      if (dot1 === -1 || dot2 === -1) this.ui.printErr('<Error: board.set needs x.y.sym>');
+      else {
+        try {
+          const x = Math.round(this.evalNum(rest.slice(0, dot1)));
+          const y = Math.round(this.evalNum(rest.slice(dot1 + 1, dot2)));
+          const sym = this.resolveSymbol(rest.slice(dot2 + 1));
+          if (!this.board.length) this.ui.printErr('<Error: board.set needs board.init first>');
+          else if (x < 0 || x >= this.boardWidth || y < 0 || y >= this.boardHeight)
+            this.ui.printErr(`<Error: board.set.${x}.${y} out of bounds>`);
+          else this.board[y][x] = sym || this.boardEmptySymbol;
+        } catch { this.ui.printErr('<Error: board.set needs x.y.sym>'); }
+      }
+    } else if (gameMode && startsWith(line, 'board.get.')) {
+      const rest = line.slice('board.get.'.length);
+      const dot = rest.indexOf('.');
+      if (dot === -1) this.ui.printErr('<Error: board.get needs x.y>');
+      else {
+        try {
+          const x = Math.round(this.evalNum(rest.slice(0, dot)));
+          const y = Math.round(this.evalNum(rest.slice(dot + 1)));
+          if (!this.board.length) this.ui.printErr('<Error: board.get needs board.init first>');
+          else if (x < 0 || x >= this.boardWidth || y < 0 || y >= this.boardHeight)
+            this.variables.set('answer', Value.fromString(this.boardEmptySymbol));
+          else this.variables.set('answer', Value.fromString(this.board[y][x]));
+        } catch { this.ui.printErr('<Error: board.get needs x.y>'); }
+      }
+    } else if (gameMode && line === 'board.clear') {
+      for (const row of this.board) row.fill(this.boardEmptySymbol);
+    } else if (gameMode && line === 'board.draw') {
+      if (!this.board.length) this.ui.printErr('<Error: board.draw needs board.init first>');
+      else for (const row of this.board) this.ui.print(row.join(' '));
+    } else if (gameMode && startsWith(line, 'piece.block.')) {
+      const rest = line.slice('piece.block.'.length);
+      const dot1 = rest.indexOf('.');
+      const dot2 = dot1 === -1 ? -1 : rest.indexOf('.', dot1 + 1);
+      if (dot1 === -1 || dot2 === -1) this.ui.printErr('<Error: piece.block needs N.dx.dy>');
+      else {
+        try {
+          const n = Math.round(this.evalNum(rest.slice(0, dot1)));
+          const dx = this.evalNum(rest.slice(dot1 + 1, dot2));
+          const dy = this.evalNum(rest.slice(dot2 + 1));
+          if (n < 1 || n > 4) throw new Error('bad');
+          this.pieceDX[n - 1] = dx; this.pieceDY[n - 1] = dy;
+        } catch { this.ui.printErr('<Error: piece.block needs N (1-4).dx.dy>'); }
+      }
+    } else if (gameMode && line === 'piece.rotate') {
+      for (let i = 0; i < 4; i++) {
+        const ndx = -this.pieceDY[i], ndy = this.pieceDX[i];
+        this.pieceDX[i] = ndx; this.pieceDY[i] = ndy;
+      }
+    } else if (gameMode && line === 'piece.collide') {
+      const px = (this.variables.has('x') && this.variables.get('x').type === 'Number') ? this.variables.get('x').n : 0;
+      const py = (this.variables.has('y') && this.variables.get('y').type === 'Number') ? this.variables.get('y').n : 0;
+      let collided = !this.board.length;
+      if (!collided) {
+        for (let i = 0; i < 4; i++) {
+          const bx = Math.round(px + this.pieceDX[i]);
+          const by = Math.round(py + this.pieceDY[i]);
+          if (bx < 0 || bx >= this.boardWidth || by < 0 || by >= this.boardHeight ||
+              this.board[by][bx] !== this.boardEmptySymbol) { collided = true; break; }
+        }
+      }
+      this.variables.set('answer', Value.fromBool(collided));
+    } else if (gameMode && startsWith(line, 'piece.draw.')) {
+      let sym = this.resolveSymbol(line.slice('piece.draw.'.length)) || '#';
+      if (!this.board.length) this.ui.printErr('<Error: piece.draw needs board.init first>');
+      else {
+        const px = (this.variables.has('x') && this.variables.get('x').type === 'Number') ? this.variables.get('x').n : 0;
+        const py = (this.variables.has('y') && this.variables.get('y').type === 'Number') ? this.variables.get('y').n : 0;
+        for (let i = 0; i < 4; i++) {
+          const bx = Math.round(px + this.pieceDX[i]);
+          const by = Math.round(py + this.pieceDY[i]);
+          if (bx >= 0 && bx < this.boardWidth && by >= 0 && by < this.boardHeight)
+            this.board[by][bx] = sym;
+        }
+      }
+    } else if (gameMode && line === 'piece.erase') {
+      if (this.board.length) {
+        const px = (this.variables.has('x') && this.variables.get('x').type === 'Number') ? this.variables.get('x').n : 0;
+        const py = (this.variables.has('y') && this.variables.get('y').type === 'Number') ? this.variables.get('y').n : 0;
+        for (let i = 0; i < 4; i++) {
+          const bx = Math.round(px + this.pieceDX[i]);
+          const by = Math.round(py + this.pieceDY[i]);
+          if (bx >= 0 && bx < this.boardWidth && by >= 0 && by < this.boardHeight)
+            this.board[by][bx] = this.boardEmptySymbol;
+        }
+      }
+    } else if (line === 'random.var' || startsWith(line, 'random.var.')) {
+      let listNum = 1;
+      if (line !== 'random.var') {
+        try { listNum = Math.round(this.evalNum(line.slice('random.var.'.length))); } catch { listNum = 1; }
+      }
+      const lst = this.lists.get(listNum);
+      if (!lst || !lst.length) this.ui.printErr(`<Error: list ${listNum} is empty or doesn't exist>`);
+      else this.variables.set('answer', lst[Math.floor(Math.random() * lst.length)]);
+    } else if (captureList !== 0 && isBareIdentifier(line) && this.variables.has(line)) {
+      if (!this.lists.has(captureList)) this.lists.set(captureList, []);
+      this.lists.get(captureList).push(this.variables.get(line));
+    } else {
+      this.ui.printErr(`<Unknown Command: ${line}>`);
+      this.ui.addProblem('error', `Unknown command: ${line}`, null);
+    }
+  }
+
+  parseSayContent(content) {
+    const resolved = []; let i = 0; let text = '';
+    while (i < content.length) {
+      if (content[i] === '[') {
+        const close = content.indexOf(']', i);
+        if (close === -1) { text += content[i]; i++; continue; }
+        let clean = stripQuotes(trim(text));
+        if (clean) resolved.push(clean);
+        text = '';
+        const varName = trim(content.slice(i + 1, close));
+        if (this.variables.has(varName)) resolved.push(this.variables.get(varName).display());
+        else resolved.push(`<${varName}?>`);
+        i = close + 1;
+      } else { text += content[i]; i++; }
+    }
+    let clean = stripQuotes(trim(text));
+    if (clean) resolved.push(clean);
+    return resolved.join(' ');
+  }
+
+  evaluateExpression(expr) {
+    const e = trim(expr);
+    if (this.variables.has(e)) return this.variables.get(e);
+    try {
+      const tokens = new Lexer(e).tokenize();
+      return new ExprParser(tokens, this.variables).parseExpression();
+    } catch { return Value.fromString(e); }
+  }
+  evalNum(expr) {
+    const v = this.evaluateExpression(expr);
+    if (v.type !== 'Number') throw new Error('expected a number');
+    return v.n;
+  }
+  resolveSymbol(raw) {
+    const t = trim(raw);
+    if (this.variables.has(t)) return this.variables.get(t).display();
+    return stripQuotes(t);
+  }
+  checkCondition(cond) {
+    try {
+      const tokens = new Lexer(cond).tokenize();
+      return new ExprParser(tokens, this.variables).parseExpression().isTruthy();
+    } catch { return false; }
+  }
+
+  showHelp(gameMode) {
+    if (!gameMode) {
+      this.ui.print(`--- PTON v${this.version} Commands ---
+ask('Prompt')      | Ask user input → [answer]
+var x = answer     | Assign variable
+say('Hi', [x])     | Print text + variables
+if ... then / elsif / else / break|end|loop
+while ... / end
+list / list N      | Capture values
+random.var / .N    | Random from list → [answer]
+game.create ... end| Game terminal
+clear / cls / {run}| Clear / logo
+help()`);
+    } else {
+      this.ui.print(`--- PTON Game Terminal ---
+paste.grid(sym)  char.make(XYZ)
+set.x.N  set.y.N  change.x.N  change.y.N
+input-2.key  input-3  wait.N
+board.init.W.H  board.set.X.Y.sym  board.get.X.Y
+board.clear  board.draw
+piece.block.N.dx.dy  piece.rotate  piece.collide
+piece.draw.sym  piece.erase`);
+    }
+  }
+
+  printGrid(symbol) {
+    for (let r = 0; r < 10; r++) {
+      let line = '';
+      for (let c = 0; c < 10; c++) line += symbol + (c < 9 ? ' ' : '');
+      this.ui.print(line);
+    }
+  }
+  printBigPton() {
+    this.ui.clearTerm();
+    this.ui.print(`  ____   ______   ____   _   _ 
+ |  __ \\ |_   _| / __ \\ | \\ | |
+ | |__) |  | |  | |  | ||  \\| |
+ |  ___/   | |  | |  | || . \` |
+ | |       | |  | |__| || |\\  |
+ |_|       |_|   \\____/ |_| \\_|
+pton v${this.version}`);
+  }
+  yield() { return new Promise(r => setTimeout(r, 0)); }
+}
+
+/* ===== UI ===== */
+const terminalEl = document.getElementById('terminal');
+const problemsEl = document.getElementById('problems');
+const codeEl = document.getElementById('code');
+const gutterEl = document.getElementById('gutter');
+const suggestEl = document.getElementById('suggest');
+const editorWrap = document.getElementById('editorWrap');
+const mainLayout = document.getElementById('mainLayout');
+const settingsPanel = document.getElementById('settingsPanel');
+const probBadge = document.getElementById('probBadge');
+const probEmpty = document.getElementById('probEmpty');
+
+let lastKey = null;
+let problemCount = 0;
+let suggestItems = [];
+let suggestIndex = 0;
+let suggestVisible = false;
+
+const SUGGESTIONS = [
+  { name: 'say(', kind: 'command', insert: "say('')" },
+  { name: 'ask(', kind: 'command', insert: "ask('')" },
+  { name: 'var', kind: 'keyword', insert: 'var  = ' },
+  { name: 'if', kind: 'keyword', insert: 'if  then\n  \nend' },
+  { name: 'elsif', kind: 'keyword', insert: 'elsif  then' },
+  { name: 'else', kind: 'keyword', insert: 'else' },
+  { name: 'while', kind: 'keyword', insert: 'while  then\n  \nend' },
+  { name: 'break', kind: 'keyword', insert: 'break' },
+  { name: 'end', kind: 'keyword', insert: 'end' },
+  { name: 'loop', kind: 'keyword', insert: 'loop' },
+  { name: 'list', kind: 'keyword', insert: 'list\n  \nend' },
+  { name: 'list 1', kind: 'snippet', insert: 'list 1\n  \nend' },
+  { name: 'random.var', kind: 'command', insert: 'random.var' },
+  { name: 'random.var.', kind: 'command', insert: 'random.var.1' },
+  { name: 'game.create', kind: 'command', insert: 'game.create\n  \nend' },
+  { name: 'help()', kind: 'command', insert: 'help()' },
+  { name: 'clear', kind: 'command', insert: 'clear' },
+  { name: 'cls', kind: 'command', insert: 'cls' },
+  { name: '{run}', kind: 'command', insert: '{run}' },
+  { name: 'True', kind: 'keyword', insert: 'True' },
+  { name: 'False', kind: 'keyword', insert: 'False' },
+  { name: 'and', kind: 'keyword', insert: 'and ' },
+  { name: 'or', kind: 'keyword', insert: 'or ' },
+  { name: 'not', kind: 'keyword', insert: 'not ' },
+  { name: 'is', kind: 'keyword', insert: 'is ' },
+  { name: 'char.make(', kind: 'command', insert: "char.make('')" },
+  { name: 'paste.grid(', kind: 'command', insert: "paste.grid('.')" },
+  { name: 'set.x.', kind: 'command', insert: 'set.x.0' },
+  { name: 'set.y.', kind: 'command', insert: 'set.y.0' },
+  { name: 'change.x.', kind: 'command', insert: 'change.x.1' },
+  { name: 'change.y.', kind: 'command', insert: 'change.y.1' },
+  { name: 'stop.motion', kind: 'command', insert: 'stop.motion' },
+  { name: 'input-2.', kind: 'command', insert: 'input-2.a' },
+  { name: 'input-3', kind: 'command', insert: 'input-3' },
+  { name: 'wait.', kind: 'command', insert: 'wait.200' },
+  { name: 'board.init.', kind: 'command', insert: 'board.init.10.10' },
+  { name: 'board.set.', kind: 'command', insert: 'board.set.0.0.#' },
+  { name: 'board.get.', kind: 'command', insert: 'board.get.0.0' },
+  { name: 'board.clear', kind: 'command', insert: 'board.clear' },
+  { name: 'board.draw', kind: 'command', insert: 'board.draw' },
+  { name: 'piece.block.', kind: 'command', insert: 'piece.block.1.0.0' },
+  { name: 'piece.rotate', kind: 'command', insert: 'piece.rotate' },
+  { name: 'piece.collide', kind: 'command', insert: 'piece.collide' },
+  { name: 'piece.draw.', kind: 'command', insert: 'piece.draw.#' },
+  { name: 'piece.erase', kind: 'command', insert: 'piece.erase' },
+];
+
+const ui = {
+  print(text) {
+    const div = document.createElement('div');
+    div.className = 't-line t-out';
+    div.textContent = text;
+    terminalEl.appendChild(div);
+    terminalEl.scrollTop = terminalEl.scrollHeight;
+  },
+  printErr(text) {
+    const div = document.createElement('div');
+    div.className = 't-line t-err';
+    div.textContent = text;
+    terminalEl.appendChild(div);
+    terminalEl.scrollTop = terminalEl.scrollHeight;
+  },
+  printWarn(text) {
+    const div = document.createElement('div');
+    div.className = 't-line t-warn';
+    div.textContent = text;
+    terminalEl.appendChild(div);
+    terminalEl.scrollTop = terminalEl.scrollHeight;
+  },
+  printInfo(text) {
+    const div = document.createElement('div');
+    div.className = 't-line t-info';
+    div.textContent = text;
+    terminalEl.appendChild(div);
+    terminalEl.scrollTop = terminalEl.scrollHeight;
+  },
+  printSys(text) {
+    const div = document.createElement('div');
+    div.className = 't-line t-sys';
+    div.textContent = text;
+    terminalEl.appendChild(div);
+    terminalEl.scrollTop = terminalEl.scrollHeight;
+  },
+  printSep() { this.printInfo('--------------------'); },
+  clearTerm() { terminalEl.innerHTML = ''; },
+  clearProblems() {
+    problemsEl.innerHTML = '';
+    problemsEl.appendChild(probEmpty);
+    probEmpty.style.display = '';
+    problemCount = 0;
+    probBadge.textContent = '0';
+    probBadge.classList.add('hidden');
+  },
+  addProblem(type, msg, loc) {
+    probEmpty.style.display = 'none';
+    problemCount++;
+    probBadge.textContent = String(problemCount);
+    probBadge.classList.remove('hidden');
+    const item = document.createElement('div');
+    item.className = 'prob-item';
+    item.innerHTML = `
+      <div class="prob-icon ${type === 'error' ? 'err' : 'warn'}">${type === 'error' ? '●' : '▲'}</div>
+      <div class="prob-text">
+        <div class="prob-msg">${msg}</div>
+        ${loc ? `<div class="prob-loc">${loc}</div>` : ''}
+      </div>`;
+    problemsEl.appendChild(item);
+  },
+  sleep(ms) {
+    return new Promise(resolve => {
+      const t = setTimeout(resolve, ms);
+      const check = setInterval(() => {
+        if (interp.aborted) { clearTimeout(t); clearInterval(check); resolve(); }
+      }, 50);
+      setTimeout(() => clearInterval(check), ms + 10);
+    });
+  },
+  ask(prompt) {
+    return new Promise(resolve => {
+      document.getElementById('askPrompt').textContent = prompt || 'Enter value:';
+      const inp = document.getElementById('askInput');
+      inp.value = '';
+      document.getElementById('askOverlay').classList.add('show');
+      inp.focus();
+      const finish = () => {
+        document.getElementById('askOverlay').classList.remove('show');
+        resolve(inp.value);
+      };
+      document.getElementById('askOk').onclick = finish;
+      inp.onkeydown = e => { if (e.key === 'Enter') finish(); };
+    });
+  },
+  waitForKey(spec, targetChar) {
+    return new Promise(resolve => {
+      const kw = document.getElementById('keyWait');
+      kw.textContent = `Waiting for '${spec}'… (press the key)`;
+      kw.classList.add('show');
+      const lower = targetChar.toLowerCase();
+      const handler = (e) => {
+        if ((e.key.length === 1 && e.key.toLowerCase() === lower) ||
+            (spec === 'space' && e.key === ' ')) {
+          document.removeEventListener('keydown', handler);
+          kw.classList.remove('show');
+          resolve();
+        }
+      };
+      document.addEventListener('keydown', handler);
+    });
+  },
+  pollKey() { const k = lastKey; lastKey = null; return k; }
+};
+
+document.addEventListener('keydown', e => {
+  if (e.key.length === 1) lastKey = e.key;
+  else if (e.key === ' ') lastKey = ' ';
+});
+
+const interp = new PTONInterpreter(ui);
+
+/* Gutter */
+function updateGutter() {
+  const lines = codeEl.value.split('\n').length;
+  let html = '';
+  for (let i = 1; i <= Math.max(lines, 1); i++) html += i + '\n';
+  gutterEl.textContent = html;
+}
+codeEl.addEventListener('input', () => { updateGutter(); updateSuggest(); });
+codeEl.addEventListener('scroll', () => { gutterEl.scrollTop = codeEl.scrollTop; hideSuggest(); });
+updateGutter();
+
+/* Autocomplete / suggestion box */
+function getWordAtCursor() {
+  const pos = codeEl.selectionStart;
+  const text = codeEl.value;
+  let start = pos;
+  while (start > 0 && /[a-zA-Z0-9_.{}()-]/.test(text[start - 1])) start--;
+  return { word: text.slice(start, pos), start, end: pos };
+}
+
+function updateSuggest() {
+  const { word, start } = getWordAtCursor();
+  if (!word || word.length < 1) { hideSuggest(); return; }
+  const lower = word.toLowerCase();
+  const matches = SUGGESTIONS.filter(s => s.name.toLowerCase().startsWith(lower) && s.name.toLowerCase() !== lower);
+  if (!matches.length) { hideSuggest(); return; }
+  suggestItems = matches.slice(0, 12);
+  suggestIndex = 0;
+  renderSuggest();
+  positionSuggest(start);
+  suggestEl.classList.add('show');
+  suggestVisible = true;
+}
+
+function renderSuggest() {
+  suggestEl.innerHTML = suggestItems.map((s, i) =>
+    `<div class="sug-item${i === suggestIndex ? ' active' : ''}" data-i="${i}">
+      <span class="name">${s.name}</span>
+      <span class="kind ${s.kind}">${s.kind}</span>
+    </div>`
+  ).join('');
+  suggestEl.querySelectorAll('.sug-item').forEach(el => {
+    el.addEventListener('mousedown', e => {
+      e.preventDefault();
+      applySuggest(+el.dataset.i);
+    });
+  });
+}
+
+function positionSuggest(wordStart) {
+  // Approximate caret position using a mirror approach
+  const style = getComputedStyle(codeEl);
+  const mirror = document.createElement('div');
+  mirror.style.cssText = `
+    position:absolute;visibility:hidden;white-space:pre-wrap;word-wrap:break-word;
+    font:${style.font};padding:${style.padding};width:${codeEl.clientWidth}px;
+    line-height:${style.lineHeight};`;
+  const textBefore = codeEl.value.slice(0, wordStart);
+  mirror.textContent = textBefore;
+  const marker = document.createElement('span');
+  marker.textContent = '|';
+  mirror.appendChild(marker);
+  document.body.appendChild(mirror);
+  const rect = marker.getBoundingClientRect();
+  const wrapRect = editorWrap.getBoundingClientRect();
+  document.body.removeChild(mirror);
+
+  let top = rect.top - wrapRect.top + 20 - codeEl.scrollTop + editorWrap.scrollTop;
+  let left = rect.left - wrapRect.left - codeEl.scrollLeft;
+
+  // Clamp inside editor
+  if (top + 200 > editorWrap.clientHeight) top = Math.max(8, top - 220);
+  if (left + 260 > editorWrap.clientWidth) left = Math.max(8, editorWrap.clientWidth - 270);
+
+  suggestEl.style.top = top + 'px';
+  suggestEl.style.left = left + 'px';
+}
+
+function hideSuggest() {
+  suggestEl.classList.remove('show');
+  suggestVisible = false;
+}
+
+function applySuggest(i) {
+  const item = suggestItems[i];
+  if (!item) return;
+  const { start, end } = getWordAtCursor();
+  const before = codeEl.value.slice(0, start);
+  const after = codeEl.value.slice(end);
+  codeEl.value = before + item.insert + after;
+  const newPos = start + item.insert.length;
+  // Place cursor inside quotes / after structure when useful
+  let cursor = newPos;
+  if (item.insert.includes("''")) cursor = start + item.insert.indexOf("''") + 1;
+  else if (item.insert.includes('\n  \n')) cursor = start + item.insert.indexOf('\n  \n') + 3;
+  codeEl.selectionStart = codeEl.selectionEnd = cursor;
+  codeEl.focus();
+  hideSuggest();
+  updateGutter();
+}
+
+codeEl.addEventListener('keydown', e => {
+  if (suggestVisible) {
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      suggestIndex = (suggestIndex + 1) % suggestItems.length;
+      renderSuggest();
+      return;
+    }
+    if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      suggestIndex = (suggestIndex - 1 + suggestItems.length) % suggestItems.length;
+      renderSuggest();
+      return;
+    }
+    if (e.key === 'Enter' || e.key === 'Tab') {
+      e.preventDefault();
+      applySuggest(suggestIndex);
+      return;
+    }
+    if (e.key === 'Escape') {
+      hideSuggest();
+      return;
+    }
+  }
+
+  if (e.key === 'Tab' && !suggestVisible) {
+    e.preventDefault();
+    const start = codeEl.selectionStart;
+    const end = codeEl.selectionEnd;
+    codeEl.value = codeEl.value.slice(0, start) + '  ' + codeEl.value.slice(end);
+    codeEl.selectionStart = codeEl.selectionEnd = start + 2;
+    updateGutter();
+  }
+  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+    e.preventDefault();
+    runCode();
+  }
+});
+
+codeEl.addEventListener('blur', () => setTimeout(hideSuggest, 150));
+
+/* Terminal / Problems tabs */
+document.querySelectorAll('.term-tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.term-tab').forEach(t => t.classList.remove('active'));
+    tab.classList.add('active');
+    const panel = tab.dataset.panel;
+    document.getElementById('terminalBody').classList.toggle('hidden', panel !== 'terminal');
+    document.getElementById('problemsBody').classList.toggle('hidden', panel !== 'problems');
+  });
+});
+
+/* Run / Stop */
+async function runCode() {
+  if (interp.running) return;
+  interp.running = true;
+  interp.aborted = false;
+  interp.reset();
+  ui.clearProblems();
+  document.getElementById('btnRun').disabled = true;
+  document.getElementById('btnStop').disabled = false;
+
+  const lines = codeEl.value.split(/\r?\n/);
+  try {
+    await interp.executeBuffer(lines);
+  } catch (ex) {
+    ui.printErr(`<Runtime error: ${ex.message || ex}>`);
+    ui.addProblem('error', String(ex.message || ex), null);
+  }
+  interp.running = false;
+  document.getElementById('btnRun').disabled = false;
+  document.getElementById('btnStop').disabled = true;
+}
+
+document.getElementById('btnRun').addEventListener('click', runCode);
+document.getElementById('btnStop').addEventListener('click', () => { interp.aborted = true; });
+document.getElementById('btnClearTerm').addEventListener('click', () => ui.clearTerm());
+document.getElementById('btnHelp').addEventListener('click', () => {
+  ui.clearTerm();
+  interp.showHelp(false);
+});
+
+/* Examples */
+const EXAMPLES = {
+  hello: `say('Hello, PTON!')
+var name = 'World'
+say('Nice to meet you,', [name])
+ask('What is your favorite number?')
+var n = answer
+say('You said', [n])`,
+  if: `var score = 85
+if score >= 90 then
+  say('Grade: A')
+elsif score >= 80 then
+  say('Grade: B')
+elsif score >= 70 then
+  say('Grade: C')
+else
+  say('Keep practicing!')
+end`,
+  loop: `var i = 0
+if i < 5 then
+  say('Count:', [i])
+  var i = i + 1
+loop
+
+var x = 1
+while x <= 3 then
+  say('While:', [x])
+  var x = x + 1
+end`,
+  list: `list 1
+  var a = 'apple'
+  var b = 'banana'
+  var c = 'cherry'
+end
+random.var
+say('Random fruit:', [answer])
+random.var
+say('Another:', [answer])`,
+  game: `game.create
+  board.init.8.6
+  board.set.2.2.#
+  board.set.3.2.#
+  board.set.4.2.@
+  board.set.3.3.#
+  board.draw
+  say('Simple board drawn!')
+end`,
+  tetris: `game.create
+  board.init.10.12
+  set.x.5
+  set.y.2
+  piece.block.1.0.0
+  piece.block.2.-1.0
+  piece.block.3.1.0
+  piece.block.4.0.1
+  piece.draw.#
+  board.draw
+  say('Piece drawn. Rotating...')
+  wait.400
+  piece.erase
+  piece.rotate
+  piece.draw.#
+  board.draw
+  say('Rotated 90 degrees')
+end`
+};
+
+document.getElementById('btnExamples').addEventListener('click', e => {
+  e.stopPropagation();
+  document.getElementById('examplesDrop').classList.toggle('open');
+});
+document.addEventListener('click', () => {
+  document.getElementById('examplesDrop').classList.remove('open');
+});
+document.getElementById('examplesMenu').addEventListener('click', e => {
+  const btn = e.target.closest('button[data-ex]');
+  if (!btn) return;
+  const id = btn.getAttribute('data-ex');
+  if (EXAMPLES[id]) {
+    codeEl.value = EXAMPLES[id];
+    updateGutter();
+  }
+});
+
+/* Settings */
+const btnSettings = document.getElementById('btnSettings');
+btnSettings.addEventListener('click', e => {
+  e.stopPropagation();
+  settingsPanel.classList.toggle('open');
+});
+document.getElementById('closeSettings').addEventListener('click', () => {
+  settingsPanel.classList.remove('open');
+});
+document.addEventListener('click', e => {
+  if (!settingsPanel.contains(e.target) && e.target !== btnSettings && !btnSettings.contains(e.target)) {
+    settingsPanel.classList.remove('open');
+  }
+});
+
+// Theme
+document.getElementById('themeDark').addEventListener('click', () => {
+  document.documentElement.classList.remove('light');
+  document.getElementById('themeDark').classList.add('active');
+  document.getElementById('themeLight').classList.remove('active');
+  localStorage.setItem('pton-theme', 'dark');
+});
+document.getElementById('themeLight').addEventListener('click', () => {
+  document.documentElement.classList.add('light');
+  document.getElementById('themeLight').classList.add('active');
+  document.getElementById('themeDark').classList.remove('active');
+  localStorage.setItem('pton-theme', 'light');
+});
+
+// Layout
+document.getElementById('layoutVert').addEventListener('click', () => {
+  mainLayout.classList.remove('horizontal');
+  document.getElementById('layoutVert').classList.add('active');
+  document.getElementById('layoutHoriz').classList.remove('active');
+  localStorage.setItem('pton-layout', 'vertical');
+});
+document.getElementById('layoutHoriz').addEventListener('click', () => {
+  mainLayout.classList.add('horizontal');
+  document.getElementById('layoutHoriz').classList.add('active');
+  document.getElementById('layoutVert').classList.remove('active');
+  localStorage.setItem('pton-layout', 'horizontal');
+});
+
+// Accent color + RGB
+const accentPicker = document.getElementById('accentPicker');
+const rSlider = document.getElementById('rSlider');
+const gSlider = document.getElementById('gSlider');
+const bSlider = document.getElementById('bSlider');
+const rVal = document.getElementById('rVal');
+const gVal = document.getElementById('gVal');
+const bVal = document.getElementById('bVal');
+
+function applyAccent(r, g, b) {
+  const hex = '#' + [r, g, b].map(v => {
+    const h = Math.max(0, Math.min(255, v | 0)).toString(16);
+    return h.length === 1 ? '0' + h : h;
+  }).join('');
+  document.documentElement.style.setProperty('--accent', hex);
+  // dimmer version
+  const dim = '#' + [r, g, b].map(v => {
+    const d = Math.max(0, Math.min(255, Math.round(v * 0.85)));
+    const h = d.toString(16);
+    return h.length === 1 ? '0' + h : h;
+  }).join('');
+  document.documentElement.style.setProperty('--accent-dim', dim);
+  document.documentElement.style.setProperty('--prompt', hex);
+  accentPicker.value = hex;
+  rSlider.value = r; gSlider.value = g; bSlider.value = b;
+  rVal.textContent = r; gVal.textContent = g; bVal.textContent = b;
+  localStorage.setItem('pton-accent', hex);
+}
+
+function hexToRgb(hex) {
+  const m = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
+  return m ? { r: parseInt(m[1], 16), g: parseInt(m[2], 16), b: parseInt(m[3], 16) } : { r: 0, g: 200, b: 83 };
+}
+
+accentPicker.addEventListener('input', () => {
+  const { r, g, b } = hexToRgb(accentPicker.value);
+  applyAccent(r, g, b);
+});
+function onSlider() {
+  applyAccent(+rSlider.value, +gSlider.value, +bSlider.value);
+}
+rSlider.addEventListener('input', onSlider);
+gSlider.addEventListener('input', onSlider);
+bSlider.addEventListener('input', onSlider);
+
+// Restore settings
+(function restore() {
+  const theme = localStorage.getItem('pton-theme');
+  if (theme === 'light') {
+    document.documentElement.classList.add('light');
+    document.getElementById('themeLight').classList.add('active');
+    document.getElementById('themeDark').classList.remove('active');
+  }
+  const layout = localStorage.getItem('pton-layout');
+  if (layout === 'horizontal') {
+    mainLayout.classList.add('horizontal');
+    document.getElementById('layoutHoriz').classList.add('active');
+    document.getElementById('layoutVert').classList.remove('active');
+  }
+  const accent = localStorage.getItem('pton-accent') || '#00c853';
+  const { r, g, b } = hexToRgb(accent);
+  applyAccent(r, g, b);
+})();
+
+/* Welcome */
+ui.printSys(`[pton v${interp.version}] Web IDE ready.`);
+ui.printInfo(`Type PTON on the left — suggestions appear as you type.`);
+ui.printInfo(`▶ Run or Ctrl+Enter. Gear icon for theme / layout / colors.`);
+ui.printSep();
+</script>
+</body>
+</html>
